@@ -4,6 +4,7 @@ import { promises as fs } from "fs";
 import path from "path";
 
 import opn from "open";
+import pm from "picomatch";
 import yargs from "yargs/yargs";
 import { hideBin } from "yargs/helpers";
 
@@ -38,6 +39,13 @@ const argv = yargs(hideBin(process.argv))
     array: true,
     default: ["./metadata.json"],
   })
+  .option("exclude", {
+    describe: "Exclude files matching these glob patterns",
+    type: "string",
+    array: true,
+    requiresArg: true,
+    default: [],
+  })
   .option("open", {
     describe: "Open file in browser",
     boolean: true,
@@ -51,6 +59,7 @@ interface CliArgs {
   title: string;
   template: TemplateType;
   metadata: string[];
+  exclude: string[];
   open: boolean;
 }
 
@@ -59,10 +68,30 @@ const run = async (args: CliArgs) => {
     throw new Error("Empty file list");
   }
 
+  const exclude = args.exclude.map((pattern) => (pattern.includes("/") ? pattern : `**/${pattern}`));
+  const isExcluded = pm(exclude, { dot: true });
+
   const fileContents = await Promise.all(
     args.metadata.map(async (file) => {
       const textContent = await fs.readFile(file, { encoding: "utf-8" });
       const jsonContent = JSON.parse(textContent) as Metadata;
+
+      if (exclude.length) {
+        for (const [outputPath, output] of Object.entries(jsonContent.outputs)) {
+          if (isExcluded(outputPath)) {
+            delete jsonContent.outputs[outputPath];
+            continue;
+          }
+          for (const id of Object.keys(output.inputs)) {
+            if (isExcluded(id)) delete output.inputs[id];
+          }
+          if (output.entryPoint && isExcluded(output.entryPoint)) delete output.entryPoint;
+        }
+        // Keep excluded modules out of the import graph as well as the size tree.
+        for (const input of Object.values(jsonContent.inputs ?? {})) {
+          input.imports = input.imports.filter(({ path }) => !isExcluded(path));
+        }
+      }
 
       const data = JSON.parse(prepareVisualizerData(jsonContent)) as VisualizerData;
 

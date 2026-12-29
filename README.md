@@ -19,11 +19,13 @@ yarn add --dev esbuild-visualizer
 
 Add script to package.json for example:
 ```sh
-esbuild-visualizer --metadata ./meta.json --exclude *.png
+esbuild-visualizer --metadata ./meta.json --exclude '*.png'
 
 ```
 
 ## Options
+
+`--exclude` (string, repeatable) - omit matching input and output files. Quote globs to prevent shell expansion. Patterns without a slash match filenames at any depth.
 
 `--filename` (string, default `stats.html`) - name of the file with diagram to generate
 
